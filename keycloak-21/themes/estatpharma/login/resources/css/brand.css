@@ -1,0 +1,48 @@
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700;800&display=swap");
+
+/* Estat Pharma (Action Stat Validação) — cores, fonte e logo
+ * Paleta tirada da landing page e do logo EstatPharma.png */
+
+:root {
+  --font: 'Noto Sans', system-ui, -apple-system, sans-serif;
+
+  /* botões e links */
+  --brand: #24721C;
+  --brand-dark: #1B5A15;
+  --brand-light: #1F911E;
+  --brand-ring: rgba(36, 114, 28, .14);
+  --brand-shadow: rgba(8, 24, 16, .40);
+  --brand-soft: #E8F6E9;
+  --brand-soft-border: #B9E3BC;
+
+  /* painel lateral */
+  --stage-from: #163527;
+  --stage-to: #10231A;
+  --stage-accent: #4CC754;
+}
+
+#keycloak-bg #kc-header-wrapper {
+  background-image: url("../img/logo.png");
+}
+
+/* Logo já vem com as cores certas para fundo escuro */
+#keycloak-bg .da-brand {
+  height: 44px;
+  filter: none;
+}
+
+#keycloak-bg .da-symbol {
+  top: auto;
+  bottom: -4%;
+  right: -6%;
+  width: min(80%, 720px);
+  transform: none;
+  opacity: .14;
+  filter: none;
+}
+
+#keycloak-bg .da-phrase h2 {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -.02em;
+}

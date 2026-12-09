@@ -1,3 +1,4 @@
+# Stack do kustomize (kubectl apply -k .). Para a produção (keycloak-deploy.yaml, namespace default), use k8s/assistente-deploy.yaml.
 # Conta do assistente: pode reiniciar o Deployment do Keycloak (tela "Restaurar dump", depois da troca do banco).
 apiVersion: v1
 kind: ServiceAccount
@@ -88,7 +89,7 @@ spec:
               valueFrom: { secretKeyRef: { name: keycloak-secrets, key: ASSISTENTE_SECRET_KEY } }
             # Login no assistente: client keycloak-assistente do realm KC_REALM (o entrypoint cria se faltar)
             - name: KEYCLOAK_HOST
-              value: https://$(KC_HOSTNAME)/
+              value: https://keycloak.actionstat.app/
             - name: KEYCLOAK_INTERNAL_URL
               value: http://keycloak:8080/
             - name: KEYCLOAK_REALM

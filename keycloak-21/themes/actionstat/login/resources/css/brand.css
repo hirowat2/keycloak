@@ -1,0 +1,16 @@
+/* Action Stat — cores e logo (layout em estat-base/css/base.css)
+ * PROVISÓRIO: paleta do Portal Action (azul-marinho + menta). Trocar pela oficial. */
+
+:root {
+  --brand: #00203F;
+  --brand-dark: #001529;
+  --brand-light: #0A3A66;
+  --brand-ring: rgba(0, 32, 63, .12);
+  --brand-shadow: rgba(0, 20, 40, .35);
+  --brand-soft: #ECFDF5;
+  --brand-soft-border: #ADF0D4;
+}
+
+#keycloak-bg #kc-header-wrapper {
+  background-image: url("../img/logo.svg");
+}

@@ -1,0 +1,15 @@
+/* Demand Action — cores e logo (layout em estat-base/css/base.css) */
+
+:root {
+  --brand: #E8631F;
+  --brand-dark: #B94A16;
+  --brand-light: #F0712A;
+  --brand-ring: rgba(232, 99, 31, .10);
+  --brand-shadow: rgba(90, 30, 0, .26);
+  --brand-soft: #FFF7ED;
+  --brand-soft-border: #FED7AA;
+}
+
+#keycloak-bg #kc-header-wrapper {
+  background-image: url("../img/logo.png");
+}

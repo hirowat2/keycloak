@@ -1,0 +1,214 @@
+# Assistente em produção, ao lado do Keycloak de k8s/keycloak-deploy.yaml (namespace default,
+# Keycloak 21, banco no Akamai Managed PostgreSQL, Traefik com IngressRoute).
+# k8s/assistente.yaml é o da stack do kustomize (kubectl apply -k .), que tem ConfigMap,
+# Secret e Postgres próprios; não aplique aquele aqui.
+#
+# 1. Imagem:   make build && docker push estat/keycloak-assistente:latest
+# 2. Segredos (uma vez; para trocar, apague e crie de novo e faça rollout restart):
+#
+#    kubectl -n default create secret generic keycloak-assistente \
+#      --from-literal=SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')" \
+#      --from-literal=KEYCLOAK_ADMIN_PASSWORD='<senha do admin do master, a do console>' \
+#      --from-literal=KEYCLOAK_DB_HOST='<host do Akamai: Connection Details>' \
+#      --from-literal=KEYCLOAK_DB_PORT='<porta do Akamai>' \
+#      --from-literal=KEYCLOAK_DB_USER=akmadmin \
+#      --from-literal=KEYCLOAK_DB_PASSWORD='<senha do akmadmin>'
+#
+# 3. kubectl -n default apply -f k8s/assistente-deploy.yaml
+#    kubectl -n default rollout status deploy/assistente
+#
+# DNS: keycloak-assistente.actionstat.app apontando para o Traefik, como o keycloak.actionstat.app.
+---
+# Conta do assistente: pode reiniciar o Deployment do Keycloak (tela "Banco do Keycloak", depois da troca do banco).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: assistente
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: assistente-reinicia-keycloak
+  namespace: default
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["keycloak"]
+    verbs: ["get", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: assistente-reinicia-keycloak
+  namespace: default
+subjects:
+  - kind: ServiceAccount
+    name: assistente
+    namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: assistente-reinicia-keycloak
+---
+# Histórico, servidores cadastrados e sessões: SQLite neste volume.
+# O Block Storage da Linode/Akamai tem 10Gi de mínimo (pedido menor vira 10Gi).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: assistente-data
+  namespace: default
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: assistente
+  namespace: default
+  labels:
+    application: assistente
+spec:
+  # SQLite num volume ReadWriteOnce: uma réplica, e a nova só sobe depois que a antiga sai
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      application: assistente
+  template:
+    metadata:
+      labels:
+        application: assistente
+    spec:
+      serviceAccountName: assistente
+      imagePullSecrets:
+        - name: regcred
+      containers:
+        - name: assistente
+          image: estat/keycloak-assistente:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          env:
+            - name: DEBUG
+              value: "false"
+            - name: GUNICORN_WORKERS
+              value: "3"
+            - name: TZ
+              value: America/Sao_Paulo
+            # URL pública do assistente (CSRF, ALLOWED_HOSTS e redirect do login)
+            - name: HOST
+              value: https://keycloak-assistente.actionstat.app
+            - name: SECRET_KEY
+              valueFrom: { secretKeyRef: { name: keycloak-assistente, key: SECRET_KEY } }
+            - name: DJANGO_DATABASE_ENGINE
+              value: sqlite
+            - name: DJANGO_DATABASE_NAME
+              value: /usr/src/data/assistente.sqlite3
+            # Login no assistente: client keycloak-assistente do realm abaixo (o entrypoint cria se faltar)
+            - name: KEYCLOAK_HOST
+              value: https://keycloak.actionstat.app/
+            - name: KEYCLOAK_INTERNAL_URL
+              value: http://keycloak:8080/
+            - name: KEYCLOAK_REALM
+              value: automateflow
+            - name: KEYCLOAK_CLIENT_ID
+              value: keycloak-assistente
+            # Admin API: o admin do master (KEYCLOAK_ADMIN de keycloak-deploy.yaml).
+            # Se a senha mudar no console, atualize o secret.
+            - name: KEYCLOAK_ADMIN_USER
+              value: admin
+            - name: KEYCLOAK_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: keycloak-assistente, key: KEYCLOAK_ADMIN_PASSWORD } }
+            # Tela "Banco do Keycloak": o Akamai Managed PostgreSQL do Keycloak
+            - name: KEYCLOAK_DB_HOST
+              valueFrom: { secretKeyRef: { name: keycloak-assistente, key: KEYCLOAK_DB_HOST } }
+            - name: KEYCLOAK_DB_PORT
+              valueFrom: { secretKeyRef: { name: keycloak-assistente, key: KEYCLOAK_DB_PORT } }
+            - name: KEYCLOAK_DB_USER
+              valueFrom: { secretKeyRef: { name: keycloak-assistente, key: KEYCLOAK_DB_USER } }
+            - name: KEYCLOAK_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: keycloak-assistente, key: KEYCLOAK_DB_PASSWORD } }
+            - name: KEYCLOAK_DB_NAME
+              value: keycloak
+            - name: KEYCLOAK_DB_ADMIN_DB
+              value: defaultdb
+            - name: KEYCLOAK_DB_SSLMODE
+              value: require
+            # Deployment que a tela reinicia (o namespace vem da service account)
+            - name: KEYCLOAK_DEPLOYMENT
+              value: keycloak
+          startupProbe:                   # a inicialização roda collectstatic, migrate e preparar_login
+            httpGet:
+              path: /health/
+              port: http
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health/
+              port: http
+            periodSeconds: 30
+          livenessProbe:
+            httpGet:
+              path: /health/
+              port: http
+            periodSeconds: 60
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 768Mi
+          securityContext:
+            privileged: false
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /usr/src/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: assistente-data
+      restartPolicy: Always
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: assistente
+  namespace: default
+  labels:
+    application: assistente
+spec:
+  selector:
+    application: assistente
+  ports:
+    - name: http
+      port: 80
+      protocol: TCP
+      targetPort: http
+  type: ClusterIP
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: assistente-tls
+  namespace: default
+spec:
+  entryPoints:
+    - websecure
+  routes:
+    - kind: Rule
+      match: Host(`keycloak-assistente.actionstat.app`)
+      services:
+        - name: assistente
+          port: 80
+  tls:
+    certResolver: default
